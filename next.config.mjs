@@ -5,7 +5,7 @@ const nextConfig = {
   // browsers no longer treat the API as cross-site, so the HttpOnly cookie is
   // sent and the panel does not bounce to /login.
   async rewrites() {
-    const apiUrl = 'http://localhost:5000/api'
+    const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'https://olx-auction-ym7s.vercel.app/api')
       .replace(/\/$/, '');
 
     return [
