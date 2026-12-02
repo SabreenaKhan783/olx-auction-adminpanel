@@ -28,30 +28,37 @@ export default function DashboardPage() {
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
-  const fetchData = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const statsRes = await api.get('/admin/stats');
-      const paymentsRes = await api.get('/payments/admin').catch(() => ({ data: { payments: [], summary: {} } }));
-      const bidsRes = await api.get('/admin/bids').catch(() => ({ data: { bids: [], summary: {} } }));
-
-      setStats(statsRes.data);
-      setRecentPayments((paymentsRes.data?.payments || []).slice(0, 5));
-      setRecentBids((bidsRes.data?.bids || []).slice(0, 5));
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load dashboard data');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     if (!user || user.role !== 'admin') return;
-    fetchData();
+    let cancelled = false;
+    Promise.all([
+      api.get('/admin/stats'),
+      api.get('/payments/admin').catch(() => ({ data: { payments: [], summary: {} } })),
+      api.get('/admin/bids').catch(() => ({ data: { bids: [], summary: {} } })),
+    ])
+      .then(([statsRes, paymentsRes, bidsRes]) => {
+        if (cancelled) return;
+        setStats(statsRes.data);
+        setRecentPayments((paymentsRes.data?.payments || []).slice(0, 5));
+        setRecentBids((bidsRes.data?.bids || []).slice(0, 5));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.response?.data?.message || err.message || 'Failed to load dashboard data');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user, reloadKey]);
 
-  const refresh = () => setReloadKey((k) => k + 1);
+  const refresh = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   if (!user || user.role !== 'admin') return null;
 

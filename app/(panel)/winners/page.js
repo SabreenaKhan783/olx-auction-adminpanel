@@ -21,36 +21,51 @@ export default function WinnersPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
-  const fetchData = async (pageNum = page) => {
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    let cancelled = false;
+    api
+      .get('/admin/winners', { params: { page, limit: 20 } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setData(data);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.response?.data?.message || err.message || 'Failed to load winners');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, page, reloadKey]);
+
+  const goToPage = (pageNum) => {
+    if (pageNum === page) return;
     setLoading(true);
     setError('');
-    try {
-      const { data } = await api.get('/admin/winners', {
-        params: { page: pageNum, limit: 20 },
-      });
-      setData(data);
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load winners');
-    } finally {
-      setLoading(false);
+    setPage(pageNum);
+  };
+
+  const refresh = () => {
+    setLoading(true);
+    setError('');
+    if (page === 1) {
+      setReloadKey((k) => k + 1);
+    } else {
+      setPage(1);
     }
   };
 
-  useEffect(() => {
-    if (user?.role !== 'admin') return;
-    fetchData(1);
-  }, [user]);
-
-  useEffect(() => {
-    if (page > 1) fetchData(page);
-  }, [page]);
-
-  const refresh = () => {
-    setPage(1);
-    fetchData(1);
+  const retry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
   };
 
-  const winners = data?.winners || [];
+  const winners = useMemo(() => data?.winners || [], [data]);
   const pagination = data?.pagination || { page: 1, total: 0, pages: 0 };
 
   const filteredWinners = useMemo(() => {
@@ -128,7 +143,7 @@ export default function WinnersPage() {
         />
       </div>
 
-      {error ? <ErrorState message={error} onRetry={() => fetchData(page)} /> : null}
+      {error ? <ErrorState message={error} onRetry={retry} /> : null}
 
       {loading ? (
         <div className="space-y-2">
@@ -230,7 +245,7 @@ export default function WinnersPage() {
             </div>
           </div>
           {pagination.pages > 1 && (
-            <Pagination page={pagination.page} totalPages={pagination.pages} onPageChange={setPage} />
+            <Pagination page={pagination.page} totalPages={pagination.pages} onPageChange={goToPage} />
           )}
         </>
       )}

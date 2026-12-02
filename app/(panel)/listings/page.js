@@ -28,29 +28,32 @@ export default function ListingsPage() {
   const [selectedListing, setSelectedListing] = useState(null);
   const [assignLoading, setAssignLoading] = useState(false);
 
-  const fetchData = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [assignRes, inspectorRes] = await Promise.all([
-        api.get('/admin/assignments'),
-        api.get('/admin/inspectors'),
-      ]);
-      setRows(assignRes.data.assignments || []);
-      setInspectors(inspectorRes.data.inspectors || []);
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load listings');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     if (user?.role !== 'admin') return;
-    fetchData();
+    let cancelled = false;
+    Promise.all([api.get('/admin/assignments'), api.get('/admin/inspectors')])
+      .then(([assignRes, inspectorRes]) => {
+        if (cancelled) return;
+        setRows(assignRes.data.assignments || []);
+        setInspectors(inspectorRes.data.inspectors || []);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.response?.data?.message || err.message || 'Failed to load listings');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user, reloadKey]);
 
-  const refresh = () => setReloadKey((k) => k + 1);
+  const refresh = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   const openAssignModal = (listing) => {
     setSelectedListing(listing);
@@ -150,7 +153,7 @@ export default function ListingsPage() {
         </div>
       </div>
 
-      {error ? <ErrorState message={error} onRetry={fetchData} /> : null}
+      {error ? <ErrorState message={error} onRetry={refresh} /> : null}
 
       {loading ? (
         <div className="space-y-3">

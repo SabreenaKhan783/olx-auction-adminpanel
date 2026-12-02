@@ -31,27 +31,34 @@ export default function PaymentsPage() {
   const [dateTo, setDateTo] = useState('');
   const [copiedId, setCopiedId] = useState(null);
 
-  const fetchData = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const { data } = await api.get('/payments/admin');
-      setData(data);
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load payments');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     if (user?.role !== 'admin') return;
-    fetchData();
+    let cancelled = false;
+    api
+      .get('/payments/admin')
+      .then(({ data }) => {
+        if (cancelled) return;
+        setData(data);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.response?.data?.message || err.message || 'Failed to load payments');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user, reloadKey]);
 
-  const refresh = () => setReloadKey((k) => k + 1);
+  const refresh = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
-  const payments = data?.payments || [];
+  const payments = useMemo(() => data?.payments || [], [data]);
   const summary = data?.summary || {
     totalTransactions: 0,
     completedCount: 0,
@@ -243,7 +250,7 @@ export default function PaymentsPage() {
         </div>
       )}
 
-      {error ? <ErrorState message={error} onRetry={fetchData} /> : null}
+      {error ? <ErrorState message={error} onRetry={refresh} /> : null}
 
       {loading ? (
         <div className="space-y-2">

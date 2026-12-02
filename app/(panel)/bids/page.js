@@ -22,27 +22,33 @@ export default function BidsPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
-  const fetchData = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const { data } = await api.get('/admin/bids');
-      setData(data);
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load bids');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     if (user?.role !== 'admin') return;
-    fetchData();
+    let cancelled = false;
+    api
+      .get('/admin/bids')
+      .then(({ data }) => {
+        if (cancelled) return;
+        setData(data);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.response?.data?.message || err.message || 'Failed to load bids');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user, reloadKey]);
 
-  const refresh = () => setReloadKey((k) => k + 1);
+  const refresh = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
-  const bids = data?.bids || [];
   const summary = data?.summary || {
     totalBids: 0,
     uniqueBidders: 0,
@@ -52,7 +58,7 @@ export default function BidsPage() {
 
   // Filter bids
   const filteredBids = useMemo(() => {
-    let result = bids;
+    let result = data?.bids || [];
     if (search) {
       const q = search.toLowerCase();
       result = result.filter(
@@ -73,7 +79,7 @@ export default function BidsPage() {
       result = result.filter((b) => new Date(b.createdAt) <= to);
     }
     return result;
-  }, [bids, search, dateFrom, dateTo]);
+  }, [data, search, dateFrom, dateTo]);
 
   // Summary
   const filteredSummary = useMemo(() => {
@@ -187,7 +193,7 @@ export default function BidsPage() {
         ) : null}
       </div>
 
-      {error ? <ErrorState message={error} onRetry={fetchData} /> : null}
+      {error ? <ErrorState message={error} onRetry={refresh} /> : null}
 
       {loading ? (
         <div className="space-y-2">

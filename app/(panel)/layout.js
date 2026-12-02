@@ -72,11 +72,13 @@ export default function PanelLayout({ children }) {
   const loading = useAuthStore((s) => s.loading);
   const clearUser = useAuthStore((s) => s.clearUser);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [prevPathname, setPrevPathname] = useState(pathname);
 
-  // Close the drawer after every navigation.
-  useEffect(() => {
+  // Close the drawer after every navigation (render-time state adjustment).
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname);
     setSidebarOpen(false);
-  }, [pathname]);
+  }
 
   useEffect(() => {
     if (loading) return;

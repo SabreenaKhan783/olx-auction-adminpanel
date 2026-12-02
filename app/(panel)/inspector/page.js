@@ -53,29 +53,31 @@ export default function InspectorPage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   // Both requests run together so the workload list appears in one round trip.
-  const fetchData = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [inspectorRes, assignmentRes] = await Promise.all([
-        api.get('/admin/inspectors'),
-        // Workload counts come from the assignments list; if that call fails the
-        // page still renders the inspector account with the backend's summary.
-        api.get('/admin/assignments').catch(() => null),
-      ]);
-      setInspectors(inspectorRes.data.inspectors || []);
-      setAssignments(assignmentRes?.data?.assignments || []);
-      setAssignmentsLoaded(!!assignmentRes);
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load inspectors');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     if (user?.role !== 'admin') return;
-    fetchData();
+    let cancelled = false;
+    Promise.all([
+      api.get('/admin/inspectors'),
+      // Workload counts come from the assignments list; if that call fails the
+      // page still renders the inspector account with the backend's summary.
+      api.get('/admin/assignments').catch(() => null),
+    ])
+      .then(([inspectorRes, assignmentRes]) => {
+        if (cancelled) return;
+        setInspectors(inspectorRes.data.inspectors || []);
+        setAssignments(assignmentRes?.data?.assignments || []);
+        setAssignmentsLoaded(!!assignmentRes);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.response?.data?.message || err.message || 'Failed to load inspectors');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user, reloadKey]);
 
   const progressById = useMemo(() => {
@@ -86,7 +88,11 @@ export default function InspectorPage() {
     return map;
   }, [inspectors, assignments]);
 
-  const refresh = () => setReloadKey((k) => k + 1);
+  const refresh = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   if (!user || user.role !== 'admin') return null;
 
@@ -106,7 +112,7 @@ export default function InspectorPage() {
         }
       />
 
-      {error ? <ErrorState message={error} onRetry={fetchData} /> : null}
+      {error ? <ErrorState message={error} onRetry={refresh} /> : null}
 
       {loading ? (
         <div className="space-y-3">
